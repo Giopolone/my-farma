@@ -7,6 +7,9 @@ const SLOT_DEFS=[
  {id:"bedtime",name:"Prima di andare a letto",time:"23:00"}
 ];
 const STORE="myfarma_local_v1";
+const SUPABASE_URL="https://wvyptudgjymwkhngepof.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_l97ZGUJ6wVylZ9a5qfmX5A_t1opXHXN";
+let supabaseClient=null, authUser=null;
 const today=()=>new Date().toISOString().slice(0,10);
 const defaultState=()=>({meds:[],logs:[],settings:{times:Object.fromEntries(SLOT_DEFS.map(s=>[s.id,s.time])),sound:true,stockAlerts:true,displayName:""}});
 let state=loadState(), agendaDate=today(), agendaMode="all", selectedSlot=SLOT_DEFS[0].id, notified=new Set(), toastTimer;
@@ -24,6 +27,69 @@ function fmtQty(n){return Number(n).toLocaleString("it-IT",{maximumFractionDigit
 function stockDays(m){const daily=Object.values(m.doses||{}).reduce((a,b)=>a+Number(b||0),0);return daily>0?Number(m.stock||0)/daily:Infinity}
 function lowStock(m){return stockDays(m)<=7}
 function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
+function cloudMessage(message){const el=document.getElementById("cloudStatus");if(el)el.textContent=message}
+function renderCloudAuth(){
+ const credentials=document.getElementById("cloudCredentials");
+ const signOut=document.getElementById("cloudSignOutBtn");
+ if(!credentials||!signOut)return;
+ credentials.classList.toggle("hidden",!!authUser);
+ signOut.classList.toggle("hidden",!authUser);
+ cloudMessage(authUser
+  ?"Accesso effettuato: "+authUser.email+". I dati dei farmaci sono ancora soltanto su questo dispositivo; nessun dato è stato inviato a Supabase."
+  :"Nessun account collegato. Puoi accedere o crearne uno. I dati dei farmaci resteranno locali in questa fase.");
+}
+function initCloudAuth(){
+ const signIn=document.getElementById("cloudSignInBtn");
+ const signUp=document.getElementById("cloudSignUpBtn");
+ const signOut=document.getElementById("cloudSignOutBtn");
+ if(!window.supabase?.createClient){cloudMessage("Libreria di accesso non disponibile. Controlla la connessione Internet e ricarica la pagina.");return}
+ try{
+  supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  supabaseClient.auth.getSession().then(({data,error})=>{
+   if(error){cloudMessage("Errore nel controllo dell'account: "+error.message);return}
+   authUser=data.session?.user||null;renderCloudAuth();
+  });
+  supabaseClient.auth.onAuthStateChange((_event,session)=>{
+   authUser=session?.user||null;renderCloudAuth();
+  });
+ }catch(error){cloudMessage("Inizializzazione accesso non riuscita: "+error.message);return}
+ if(signIn)signIn.onclick=async()=>{
+  const email=document.getElementById("cloudEmail").value.trim();
+  const password=document.getElementById("cloudPassword").value;
+  if(!email||!password)return cloudMessage("Inserisci email e password.");
+  signIn.disabled=true;
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+  signIn.disabled=false;
+  if(error)return cloudMessage("Accesso non riuscito: "+error.message);
+  authUser=data.user||data.session?.user||null;renderCloudAuth();
+ };
+ if(signUp)signUp.onclick=async()=>{
+  const email=document.getElementById("cloudEmail").value.trim();
+  const password=document.getElementById("cloudPassword").value;
+  if(!email||!password)return cloudMessage("Inserisci email e password.");
+  if(password.length<6)return cloudMessage("La password deve contenere almeno 6 caratteri.");
+  signUp.disabled=true;
+  const {data,error}=await supabaseClient.auth.signUp({
+   email,password,
+   options:{emailRedirectTo:window.location.origin+window.location.pathname}
+  });
+  signUp.disabled=false;
+  if(error)return cloudMessage("Creazione account non riuscita: "+error.message);
+  authUser=data.session?.user||null;
+  renderCloudAuth();
+  if(!data.session)cloudMessage("Account creato. Controlla la casella email e conferma l'indirizzo prima di accedere.");
+ };
+ if(signOut)signOut.onclick=async()=>{
+  if(!supabaseClient)return;
+  signOut.disabled=true;
+  const {error}=await supabaseClient.auth.signOut();
+  signOut.disabled=false;
+  if(error)return cloudMessage("Uscita non riuscita: "+error.message);
+  authUser=null;renderCloudAuth();
+ };
+ renderCloudAuth();
+}
+
 function empty(msg){return `<div class="empty-state">${msg}</div>`}
 function statusHtml(log){if(!log)return '<span class="status pending">Da gestire</span>';if(log.status==="taken")return '<span class="status taken">Assunto</span>';if(log.status==="deferred")return `<span class="status deferred">Rimandato${log.newTime?" · "+esc(log.newTime):""}</span>`;return '<span class="status missed">Non assunto</span>'}
 function renderAgendaItems(items){if(!items.length)return empty("Nessuna somministrazione programmata in questa vista.");return items.map(item=>{const {med,slot,qty,log}=item;return `<div class="dose-row"><div class="dose-info"><strong>${esc(med.name)}</strong><small>${fmtQty(qty)} ${esc(med.unit||"unità")}${med.ingredient?" · "+esc(med.ingredient):""}</small></div><div class="dose-actions">${statusHtml(log)}${!log||log.status==="deferred"?`<button class="mini-btn take" data-action="taken" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Assunto</button><button class="mini-btn defer" data-action="defer" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Rimanda</button><button class="mini-btn" data-action="missed" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Non assunto</button>`:""}</div></div>`}).join("")}
@@ -46,7 +112,7 @@ function updatePlanPreview(){const enabled=document.getElementById("medPlanEnabl
 function openMed(m){document.getElementById("medForm").reset();document.getElementById("medId").value=m?.id||"";document.getElementById("medDialogTitle").textContent=m?"Modifica farmaco":"Nuovo farmaco";document.getElementById("medName").value=m?.name||"";document.getElementById("medIngredient").value=m?.ingredient||"";document.getElementById("medFormType").value=m?.formType||"";document.getElementById("medUnit").value=m?.unit||"compresse";document.getElementById("medStock").value=m?m.stock:0;document.getElementById("medNotes").value=m?.notes||"";document.getElementById("doseFields").innerHTML=SLOT_DEFS.map(s=>`<div class="dose-field"><label for="dose-${s.id}">${s.name}</label><input id="dose-${s.id}" type="number" min="0" step="0.1" value="${m?.doses?.[s.id]||""}" placeholder="0"></div>`).join("");const plan=m?.plan||{};document.getElementById("medPlanEnabled").checked=plan.enabled===true;document.getElementById("medPlanDuration").value=String(plan.duration||6);document.getElementById("medPlanStart").value=plan.start||today();document.getElementById("planDetails").classList.toggle("hidden",!plan.enabled);updatePlanPreview();document.getElementById("medDialog").showModal()}
 function record(item,status,newTime){const existing=getLog(item.date||agendaDate,item.slot,item.med.id);if(existing?.status==="taken")return showToast("Questa assunzione è già stata registrata.");const date=item.date||agendaDate;const entry={key:logKey(date,item.slot,item.med.id),date,slot:item.slot,medId:item.med.id,qty:item.qty,status,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}),newTime:newTime||""};if(existing){Object.assign(existing,entry)}else state.logs.push(entry);if(status==="taken"){const m=state.meds.find(x=>x.id===item.med.id);m.stock=Math.max(0,Number(m.stock||0)-item.qty)}save();showToast(status==="taken"?"Assunzione registrata e scorta aggiornata.":status==="deferred"?"Assunzione rimandata.":"Mancata assunzione registrata.")}
 function openStock(m){document.getElementById("stockMedId").value=m.id;document.getElementById("stockMedName").textContent=m.name;document.getElementById("stockAmount").value="";document.getElementById("stockDate").value=today();document.getElementById("stockExpiry").value="";document.getElementById("stockDialog").showModal()}
-function init(){document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>switchView(b.dataset.view)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>switchView(b.dataset.goto)));document.getElementById("quickAdd").onclick=()=>openMed();document.getElementById("addMedBtn").onclick=()=>openMed();document.getElementById("closeMedDialog").onclick=()=>document.getElementById("medDialog").close();document.getElementById("cancelMed").onclick=()=>document.getElementById("medDialog").close();document.getElementById("medPlanEnabled").onchange=e=>{document.getElementById("planDetails").classList.toggle("hidden",!e.target.checked);updatePlanPreview()};document.getElementById("medPlanDuration").onchange=updatePlanPreview;document.getElementById("medPlanStart").onchange=updatePlanPreview;document.getElementById("medForm").onsubmit=e=>{e.preventDefault();const id=document.getElementById("medId").value||crypto.randomUUID();const old=state.meds.find(m=>m.id===id);const doses=Object.fromEntries(SLOT_DEFS.map(s=>[s.id,Number(document.getElementById("dose-"+s.id).value||0)]));const initial=Number(document.getElementById("medStock").value||0);const med={id,name:document.getElementById("medName").value.trim(),ingredient:document.getElementById("medIngredient").value.trim(),formType:document.getElementById("medFormType").value.trim(),unit:document.getElementById("medUnit").value.trim()||"unità",stock:old?old.stock:initial,initialStock:old?Math.max(old.initialStock||0,initial):initial,notes:document.getElementById("medNotes").value.trim(),doses,plan:{enabled:document.getElementById("medPlanEnabled").checked,duration:Number(document.getElementById("medPlanDuration").value||6),start:document.getElementById("medPlanStart").value||today()},active:old?.active!==false};if(old)Object.assign(old,med);else state.meds.push(med);document.getElementById("medDialog").close();save();showToast("Farmaco salvato.")};
+function init(){initCloudAuth();document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>switchView(b.dataset.view)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>switchView(b.dataset.goto)));document.getElementById("quickAdd").onclick=()=>openMed();document.getElementById("addMedBtn").onclick=()=>openMed();document.getElementById("closeMedDialog").onclick=()=>document.getElementById("medDialog").close();document.getElementById("cancelMed").onclick=()=>document.getElementById("medDialog").close();document.getElementById("medPlanEnabled").onchange=e=>{document.getElementById("planDetails").classList.toggle("hidden",!e.target.checked);updatePlanPreview()};document.getElementById("medPlanDuration").onchange=updatePlanPreview;document.getElementById("medPlanStart").onchange=updatePlanPreview;document.getElementById("medForm").onsubmit=e=>{e.preventDefault();const id=document.getElementById("medId").value||crypto.randomUUID();const old=state.meds.find(m=>m.id===id);const doses=Object.fromEntries(SLOT_DEFS.map(s=>[s.id,Number(document.getElementById("dose-"+s.id).value||0)]));const initial=Number(document.getElementById("medStock").value||0);const med={id,name:document.getElementById("medName").value.trim(),ingredient:document.getElementById("medIngredient").value.trim(),formType:document.getElementById("medFormType").value.trim(),unit:document.getElementById("medUnit").value.trim()||"unità",stock:old?old.stock:initial,initialStock:old?Math.max(old.initialStock||0,initial):initial,notes:document.getElementById("medNotes").value.trim(),doses,plan:{enabled:document.getElementById("medPlanEnabled").checked,duration:Number(document.getElementById("medPlanDuration").value||6),start:document.getElementById("medPlanStart").value||today()},active:old?.active!==false};if(old)Object.assign(old,med);else state.meds.push(med);document.getElementById("medDialog").close();save();showToast("Farmaco salvato.")};
 document.getElementById("medList").addEventListener("click",e=>{const b=e.target.closest("[data-medaction]");if(!b)return;const m=state.meds.find(x=>x.id===b.dataset.id);if(!m)return;if(b.dataset.medaction==="load")openStock(m);if(b.dataset.medaction==="edit")openMed(m);if(b.dataset.medaction==="toggle"){m.active=m.active===false;save();showToast(m.active?"Farmaco riattivato.":"Farmaco sospeso.")}});
 document.getElementById("closeStockDialog").onclick=()=>document.getElementById("stockDialog").close();document.getElementById("cancelStock").onclick=()=>document.getElementById("stockDialog").close();document.getElementById("stockForm").onsubmit=e=>{e.preventDefault();const m=state.meds.find(x=>x.id===document.getElementById("stockMedId").value);const amount=Number(document.getElementById("stockAmount").value);if(!m||amount<=0)return;const date=document.getElementById("stockDate").value||today();m.stock=Number(m.stock||0)+amount;m.initialStock=Math.max(m.initialStock||0,m.stock);state.logs.push({key:"load|"+crypto.randomUUID(),date,slot:"carico",medId:m.id,qty:amount,status:"load",time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}),expiry:document.getElementById("stockExpiry").value});document.getElementById("stockDialog").close();save();showToast("Carico registrato.")};
 document.body.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(!b)return;const m=state.meds.find(x=>x.id===b.dataset.med);if(!m)return;const item={med:m,slot:b.dataset.slot,qty:Number(m.doses[b.dataset.slot]||0),date:b.dataset.date};if(b.dataset.action==="taken")record(item,"taken");if(b.dataset.action==="missed")record(item,"missed");if(b.dataset.action==="defer"){const t=prompt("A quale nuovo orario vuoi rimandare l'assunzione? (es. 15:30)");if(t===null)return;if(!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(t.trim()))return showToast("Inserisci un orario valido nel formato HH:MM.");record(item,"deferred",t.trim())}});
