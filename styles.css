@@ -3,3 +3,8 @@
 @media(max-width:760px){.topbar{padding:0 16px;height:67px}.date-label{display:none}.shell{padding:17px 14px 45px}.tabs{margin:0 -14px 22px;padding:0 10px}.tab{padding:11px 12px;font-size:13px}.welcome-row,.page-heading{align-items:flex-start;flex-direction:column}.welcome-row .primary,.page-heading .primary{width:100%}.summary-grid{grid-template-columns:repeat(2,1fr);gap:9px}.summary-card{padding:13px;gap:9px}.summary-card strong{font-size:23px}.summary-icon{width:34px;height:34px}.time-settings{grid-template-columns:1fr}.two-col{grid-template-columns:1fr;gap:0}.dose-fields{grid-template-columns:1fr}.dose-row{align-items:flex-start;flex-direction:column}.dose-actions{justify-content:flex-start}.stock-line{align-items:flex-start}.page-heading .date-input{width:100%}.med-card-head{flex-direction:column}.history-item{align-items:flex-start;flex-direction:column}}
 
 .plan-fields{border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0;background:#fbfcfb}.plan-fields .switch-row{border-top:0;padding:4px 0 10px}.plan-fields select,.plan-fields input[type=date]{display:block;width:100%;border:1px solid var(--line);border-radius:9px;padding:11px;margin-top:6px;font:inherit;color:var(--ink);background:white}.plan-fields .field-label{margin:8px 0}.history-list{margin-top:12px}
+
+#cloudAuthPanel .field-label{max-width:520px}
+#cloudAuthPanel .button-row{margin-top:12px}
+#cloudAuthPanel #cloudStatus{overflow-wrap:anywhere}
+#cloudAuthPanel button:disabled{opacity:.55;cursor:wait}
