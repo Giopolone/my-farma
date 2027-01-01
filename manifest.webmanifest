@@ -1,0 +1,10 @@
+{
+  "name": "My Farma - Gestione terapia",
+  "short_name": "My Farma",
+  "description": "Gestione personale della terapia quotidiana",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f8f6",
+  "theme_color": "#153b35",
+  "icons": []
+}

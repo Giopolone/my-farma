@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#153b35">
+  <meta name="description" content="My Farma - gestione personale della terapia quotidiana">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>My Farma</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">＋</div><div><strong>My Farma</strong><small>La tua terapia quotidiana</small></div></div>
+    <div class="top-actions"><span id="todayLabel" class="date-label"></span><button class="avatar" id="profileBtn" title="Profilo">👤</button></div>
+  </header>
+
+  <main class="shell">
+    <nav class="tabs" aria-label="Navigazione principale">
+      <button class="tab active" data-view="home">Panoramica</button>
+      <button class="tab" data-view="agenda">Agenda</button>
+      <button class="tab" data-view="meds">Farmaci</button>
+      <button class="tab" data-view="history">Storico</button>
+      <button class="tab" data-view="settings">Impostazioni</button>
+    </nav>
+
+    <section id="view-home" class="view active">
+      <div class="welcome-row"><div><p class="eyebrow">IL TUO GIORNO</p><h1>Buongiorno</h1><p class="muted">Ecco il riepilogo delle somministrazioni di oggi.</p></div><button class="primary" id="quickAdd">＋ Aggiungi farmaco</button></div>
+      <div class="summary-grid">
+        <article class="summary-card"><span class="summary-icon green">✓</span><div><strong id="takenCount">0</strong><small>Assunti</small></div></article>
+        <article class="summary-card"><span class="summary-icon amber">◷</span><div><strong id="pendingCount">0</strong><small>Da gestire</small></div></article>
+        <article class="summary-card"><span class="summary-icon blue">▦</span><div><strong id="totalCount">0</strong><small>Programmati</small></div></article>
+        <article class="summary-card"><span class="summary-icon red">!</span><div><strong id="lowStockCount">0</strong><small>Scorte in esaurimento</small></div></article>
+      </div>
+      <div class="section-heading"><div><p class="eyebrow">PROSSIME ASSUNZIONI</p><h2>Agenda di oggi</h2></div><button class="text-btn" data-goto="agenda">Apri agenda →</button></div>
+      <div id="homeAgenda" class="slot-list"></div>
+      <div class="section-heading"><div><p class="eyebrow">DA TENERE SOTTO CONTROLLO</p><h2>Scorte</h2></div><button class="text-btn" data-goto="meds">Tutti i farmaci →</button></div>
+      <div id="stockPreview" class="stock-list"></div>
+      <div class="section-heading"><div><p class="eyebrow">DA TENERE SOTTO CONTROLLO</p><h2>Piani terapeutici</h2></div></div>
+      <div id="planPreview" class="stock-list"></div>
+    </section>
+
+    <section id="view-agenda" class="view">
+      <div class="page-heading"><div><p class="eyebrow">PIANIFICAZIONE</p><h1>Agenda giornaliera</h1><p class="muted">Controlla tutte le fasce o aprine una singolarmente.</p></div><input type="date" id="agendaDate" class="date-input"></div>
+      <div class="segmented"><button class="selected" id="allSlotsBtn">Tutte le fasce</button><button id="singleSlotBtn">Una fascia</button></div>
+      <div id="slotPicker" class="slot-picker hidden"></div>
+      <div id="agendaContent" class="slot-list"></div>
+    </section>
+
+    <section id="view-meds" class="view">
+      <div class="page-heading"><div><p class="eyebrow">ARCHIVIO PERSONALE</p><h1>I miei farmaci</h1><p class="muted">Gestisci terapie, dosaggi e quantità disponibili.</p></div><button class="primary" id="addMedBtn">＋ Nuovo farmaco</button></div>
+      <div id="medList" class="med-list"></div>
+    </section>
+
+    <section id="view-history" class="view">
+      <div class="page-heading"><div><p class="eyebrow">REGISTRO</p><h1>Storico</h1><p class="muted">Consulta separatamente le somministrazioni e i rifornimenti.</p></div></div>
+      <article class="panel"><h2>Storico assunzioni</h2><div id="historyList" class="history-list"></div></article>
+      <article class="panel"><h2>Storico carichi</h2><div id="loadHistoryList" class="history-list"></div></article>
+    </section>
+
+    <section id="view-settings" class="view">
+      <div class="page-heading"><div><p class="eyebrow">PERSONALIZZAZIONE</p><h1>Impostazioni</h1><p class="muted">Orari, avvisi e preferenze di visualizzazione.</p></div></div>
+      <article class="panel">
+        <h2>Orari delle fasce</h2><p class="muted">Questi sono gli orari iniziali. Puoi modificarli in qualsiasi momento.</p>
+        <div id="timeSettings" class="time-settings"></div>
+      </article>
+      <article class="panel">
+        <h2>Notifiche</h2>
+        <label class="switch-row"><span><strong>Avvisi sul dispositivo</strong><small>Richiedi l'autorizzazione alle notifiche.</small></span><button class="secondary" id="enableNotifications">Abilita notifiche</button></label>
+        <label class="switch-row"><span><strong>Avviso sonoro</strong><small>Riproduci un suono quando l'app è aperta.</small></span><input type="checkbox" id="soundEnabled" checked></label>
+        <label class="switch-row"><span><strong>Avviso scorte</strong><small>Segnala quando restano circa 7 giorni di terapia.</small></span><input type="checkbox" id="stockAlerts" checked></label>
+        <p class="notice">Nota: in questa versione dimostrativa i promemoria funzionano mentre l'app è aperta. Le notifiche affidabili anche a browser chiuso richiedono l'attivazione del servizio push nella versione online.</p>
+      </article>
+      <article class="panel">
+        <h2>Dati e backup</h2>
+        <p class="muted">Questa anteprima salva i dati nel browser del dispositivo. Non è ancora attiva la sincronizzazione cloud tra PC e Android.</p>
+        <div class="button-row"><button class="secondary" id="exportData">Esporta backup JSON</button><label class="secondary file-label">Importa backup<input type="file" id="importData" accept="application/json"></label></div>
+        <button class="danger-outline" id="clearData">Cancella tutti i dati locali</button>
+      </article>
+      <article class="panel">
+        <h2>Profilo</h2><p class="muted">Profilo locale dimostrativo. La registrazione con email/password e Google sarà collegata nella fase cloud.</p>
+        <label class="field-label">Nome visualizzato<input id="displayName" placeholder="Il tuo nome"></label>
+      </article>
+    </section>
+  </main>
+
+  <dialog id="medDialog">
+    <form id="medForm" method="dialog" class="dialog-form">
+      <div class="dialog-head"><div><p class="eyebrow">ARCHIVIO FARMACI</p><h2 id="medDialogTitle">Nuovo farmaco</h2></div><button type="button" class="close-btn" id="closeMedDialog">×</button></div>
+      <input type="hidden" id="medId">
+      <label class="field-label">Nome del farmaco *<input id="medName" required maxlength="100" placeholder="Es. Nome commerciale"></label>
+      <div class="two-col"><label class="field-label">Principio attivo<input id="medIngredient" placeholder="Facoltativo"></label><label class="field-label">Forma farmaceutica<input id="medFormType" placeholder="Es. compresse"></label></div>
+      <div class="two-col"><label class="field-label">Unità di scorta<input id="medUnit" value="compresse" placeholder="Es. compresse, ml"></label><label class="field-label">Scorta iniziale<input id="medStock" type="number" min="0" step="0.1" value="0"></label></div>
+      <label class="field-label">Note<input id="medNotes" placeholder="Indicazioni riportate nella prescrizione"></label>
+      <div class="field-label"><span>Fasce e quantità per somministrazione</span><div id="doseFields" class="dose-fields"></div><small class="muted">Puoi impostare lo stesso farmaco in più fasce: ogni quantità viene gestita come dose separata.</small></div>
+      <article class="plan-fields"><label class="switch-row"><span><strong>Piano terapeutico</strong><small>Attiva se il farmaco è soggetto a un piano con scadenza.</small></span><input type="checkbox" id="medPlanEnabled"></label><div id="planDetails" class="hidden"><div class="two-col"><label class="field-label">Durata del piano<select id="medPlanDuration"><option value="6">6 mesi</option><option value="12">12 mesi</option></select></label><label class="field-label">Data di inizio<input id="medPlanStart" type="date"></label></div><p id="planExpiryPreview" class="muted"></p><p class="notice">Avvisi: 30 giorni prima, 7 giorni prima e alla data di scadenza.</p></div></article>
+      <p class="notice">Inserisci esclusivamente dosaggi e orari indicati dal medico o riportati nella prescrizione. Le quantità sono espresse nell'unità di scorta scelta.</p>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancelMed">Annulla</button><button type="submit" class="primary">Salva farmaco</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="stockDialog">
+    <form id="stockForm" method="dialog" class="dialog-form">
+      <div class="dialog-head"><div><p class="eyebrow">MAGAZZINO PERSONALE</p><h2>Registra un carico</h2></div><button type="button" class="close-btn" id="closeStockDialog">×</button></div>
+      <input type="hidden" id="stockMedId">
+      <p id="stockMedName" class="muted"></p>
+      <label class="field-label">Quantità ritirata *<input type="number" id="stockAmount" min="0.1" step="0.1" required></label>
+      <label class="field-label">Data del ritiro<input type="date" id="stockDate" required></label>
+      <label class="field-label">Scadenza (facoltativa)<input type="date" id="stockExpiry"></label>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancelStock">Annulla</button><button type="submit" class="primary">Registra carico</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <footer>My Farma · Anteprima funzionale locale · Non sostituisce le indicazioni del medico o del farmacista</footer>
+  <script src="app.js"></script>
+</body>
+</html>
