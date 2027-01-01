@@ -223,6 +223,52 @@ function initCloudAuth(){
  renderCloudAuth();
 }
 
+
+const VAPID_PUBLIC_KEY="BBetaqTjK6VPTIUraX_I891-gwxNYN3_7U1shqEuzWOCbBhwMXEeDUMjSJodBNajwyZFpfolkLIxTq7RGyq12L4";
+function urlBase64ToUint8Array(base64String){
+ const padding="=".repeat((4-base64String.length%4)%4);
+ const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+ const raw=atob(base64);
+ return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));
+}
+async function enablePushNotifications(){
+ if(!supabaseClient||!authUser){showToast("Accedi prima al tuo account My Farma.");return}
+ if(!("serviceWorker"in navigator)||!("PushManager"in window)){showToast("Questo browser non supporta le notifiche push.");return}
+ if(!("Notification"in window)){showToast("Questo browser non supporta le notifiche.");return}
+ try{
+  const permission=await Notification.requestPermission();
+  if(permission!=="granted"){showToast("Permesso notifiche non concesso.");return}
+  const registration=await navigator.serviceWorker.ready;
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription){
+   subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+  }
+  const subscriptionJson=subscription.toJSON();
+  const {error}=await supabaseClient.from("push_subscriptions").upsert({user_id:authUser.id,subscription:subscriptionJson},{onConflict:"user_id,subscription"});
+  if(error)throw error;
+  showToast("Questo dispositivo è registrato per le notifiche push.");
+  const testButton=document.getElementById("testPushBtn");
+  if(testButton)testButton.disabled=false;
+ }catch(error){
+  console.error("Registrazione push non riuscita:",error);
+  showToast("Registrazione notifiche non riuscita: "+(error.message||"errore"));
+ }
+}
+async function sendPushTest(){
+ if(!supabaseClient||!authUser){showToast("Accedi prima al tuo account My Farma.");return}
+ const button=document.getElementById("testPushBtn");
+ if(button)button.disabled=true;
+ try{
+  const {data,error}=await supabaseClient.functions.invoke("send-push",{body:{}});
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.message||data?.error||"Invio non riuscito.");
+  showToast("Notifica di prova inviata. Controlla il dispositivo.");
+ }catch(error){
+  console.error("Test push non riuscito:",error);
+  showToast("Test push non riuscito: "+(error.message||"errore"));
+ }finally{if(button)button.disabled=false}
+}
+
 function empty(msg){return `<div class="empty-state">${msg}</div>`}
 function statusHtml(log){if(!log)return '<span class="status pending">Da gestire</span>';if(log.status==="taken")return '<span class="status taken">Assunto</span>';if(log.status==="deferred")return `<span class="status deferred">Rimandato${log.newTime?" · "+esc(log.newTime):""}</span>`;return '<span class="status missed">Non assunto</span>'}
 function renderAgendaItems(items){if(!items.length)return empty("Nessuna somministrazione programmata in questa vista.");return items.map(item=>{const {med,slot,qty,log}=item;return `<div class="dose-row"><div class="dose-info"><strong>${esc(med.name)}</strong><small>${fmtQty(qty)} ${esc(med.unit||"unità")}${med.ingredient?" · "+esc(med.ingredient):""}</small></div><div class="dose-actions">${statusHtml(log)}${!log||log.status==="deferred"?`<button class="mini-btn take" data-action="taken" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Assunto</button><button class="mini-btn defer" data-action="defer" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Rimanda</button><button class="mini-btn" data-action="missed" data-med="${med.id}" data-slot="${slot}" data-date="${agendaDate}">Non assunto</button>`:""}</div></div>`}).join("")}
@@ -252,6 +298,8 @@ document.body.addEventListener("click",e=>{const b=e.target.closest("[data-actio
 document.getElementById("agendaDate").onchange=e=>{agendaDate=e.target.value||today();renderAgenda()};document.getElementById("allSlotsBtn").onclick=()=>{agendaMode="all";document.getElementById("allSlotsBtn").classList.add("selected");document.getElementById("singleSlotBtn").classList.remove("selected");renderAgenda()};document.getElementById("singleSlotBtn").onclick=()=>{agendaMode="single";document.getElementById("singleSlotBtn").classList.add("selected");document.getElementById("allSlotsBtn").classList.remove("selected");renderAgenda()};document.getElementById("slotPicker").addEventListener("click",e=>{const b=e.target.closest("[data-slotpick]");if(b){selectedSlot=b.dataset.slotpick;renderAgenda()}});
 document.getElementById("timeSettings").addEventListener("change",e=>{if(e.target.dataset.time){state.settings.times[e.target.dataset.time]=e.target.value;save();showToast("Orario aggiornato.")}});document.getElementById("soundEnabled").onchange=e=>{state.settings.sound=e.target.checked;save()};document.getElementById("stockAlerts").onchange=e=>{state.settings.stockAlerts=e.target.checked;save()};document.getElementById("displayName").onchange=e=>{state.settings.displayName=e.target.value;save()};
 document.getElementById("enableNotifications").onclick=async()=>{if(!("Notification"in window))return showToast("Questo browser non supporta le notifiche.");const p=await Notification.requestPermission();showToast(p==="granted"?"Notifiche autorizzate.":"Autorizzazione alle notifiche non concessa.")};
+document.getElementById("enablePushBtn").onclick=enablePushNotifications;
+document.getElementById("testPushBtn").onclick=sendPushTest;
 document.getElementById("exportData").onclick=()=>{try{const backupData={...state,backupVersion:1,backupCreatedAt:new Date().toISOString()};const blob=new Blob([JSON.stringify(backupData,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="my-farma-backup-"+today()+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);showToast("Backup esportato.")}catch(err){showToast("Errore durante l'esportazione del backup.")}};
 document.getElementById("importData").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error("Il file supera il limite di 20 MB.");const data=JSON.parse(await f.text());if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Struttura del file non valida.");if(!Array.isArray(data.meds)||!Array.isArray(data.logs))throw Error("Elenchi di farmaci o registrazioni non validi.");if(data.settings!==undefined&&(!data.settings||typeof data.settings!=="object"||Array.isArray(data.settings)))throw Error("Impostazioni non valide.");if(data.settings?.times!==undefined&&(!data.settings.times||typeof data.settings.times!=="object"||Array.isArray(data.settings.times)))throw Error("Orari non validi.");const ids=new Set();for(const m of data.meds){if(!m||typeof m!=="object"||typeof m.id!=="string"||!m.id.trim()||typeof m.name!=="string"||!m.name.trim())throw Error("Un farmaco non contiene ID o nome validi.");if(ids.has(m.id))throw Error("Sono presenti ID di farmaci duplicati.");ids.add(m.id)}const allowed=["taken","deferred","missed","load"];for(const l of data.logs){if(!l||typeof l!=="object"||typeof l.medId!=="string"||!l.medId.trim()||!allowed.includes(l.status))throw Error("Una registrazione non è valida.");if(l.status!=="load"&&(!SLOT_DEFS.some(s=>s.id===l.slot)||typeof l.key!=="string"||!l.key.trim()))throw Error("Una registrazione contiene una fascia o una chiave non valida.")}const countMeds=data.meds.length,countLogs=data.logs.length;if(!confirm("Il backup contiene "+countMeds+" farmaci e "+countLogs+" registrazioni.\n\nSe confermi, sostituirà tutti i dati attualmente presenti in questa app.\n\nVuoi procedere?"))return;const previousState=state;const previousRaw=localStorage.getItem(STORE);const defaults=defaultState();delete data.backupVersion;delete data.backupCreatedAt;const nextState={...defaults,...data,settings:{...defaults.settings,...(data.settings||{}),times:{...defaults.settings.times,...(data.settings?.times||{})}}};try{state=nextState;save();showToast("Backup importato correttamente.")}catch(err){state=previousState;if(previousRaw===null)localStorage.removeItem(STORE);else localStorage.setItem(STORE,previousRaw);try{render()}catch{}throw Error("Importazione non completata. I dati precedenti sono stati ripristinati.")}}catch(err){showToast(err.message||"File di backup non valido.")}finally{e.target.value=""}};
 document.getElementById("clearData").onclick=()=>{if(confirm("Vuoi cancellare definitivamente tutti i dati salvati in questo browser? Esporta prima un backup se vuoi conservarli.")){state=defaultState();save();showToast("Dati locali cancellati.")}};
