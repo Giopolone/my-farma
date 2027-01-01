@@ -14,7 +14,19 @@ const today=()=>new Date().toISOString().slice(0,10);
 const defaultState=()=>({meds:[],logs:[],settings:{times:Object.fromEntries(SLOT_DEFS.map(s=>[s.id,s.time])),sound:true,stockAlerts:true,displayName:""}});
 let state=loadState(), agendaDate=today(), agendaMode="all", selectedSlot=SLOT_DEFS[0].id, notified=new Set(), toastTimer;
 function loadState(){try{return {...defaultState(),...JSON.parse(localStorage.getItem(STORE)||"{}")}}catch{return defaultState()}}
-function save(){localStorage.setItem(STORE,JSON.stringify(state));render()}
+function save(){
+ localStorage.setItem(STORE,JSON.stringify(state));
+ render();
+ if(authUser){
+  const meta=readCloudMeta();
+  if(meta?.userId===authUser.id&&meta.updatedAt){
+   cloudDirty=true;
+   scheduleCloudPush();
+  }else{
+   cloudMessage("Modifiche salvate su questo dispositivo. Per collegarlo ai dati cloud usa prima Carica dati locali oppure Scarica dati da Supabase.");
+  }
+ }
+}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function fmtDate(d){return new Date(d+"T12:00:00").toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function addMonths(date,months){const d=new Date(date+"T12:00:00");const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+Number(months));const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));return d.toISOString().slice(0,10)}
@@ -39,8 +51,64 @@ function renderCloudAuth(){
  if(uploadBtn)uploadBtn.classList.toggle("hidden",!authUser);
  if(downloadBtn)downloadBtn.classList.toggle("hidden",!authUser);
  cloudMessage(authUser
-  ?"Accesso effettuato: "+authUser.email+". I dati dei farmaci sono ancora soltanto su questo dispositivo; nessun dato è stato inviato a Supabase."
+  ?"Accesso effettuato: "+authUser.email+". "+(readCloudMeta()?.userId===authUser.id?"Dispositivo collegato alla sincronizzazione cloud.":"Questo dispositivo non è ancora collegato ai dati cloud: scegli Carica dati locali o Scarica dati da Supabase.")
   :"Nessun account collegato. Puoi accedere o crearne uno. I dati dei farmaci resteranno locali in questa fase.");
+}
+const CLOUD_META_KEY="myfarma_cloud_meta_v1";
+let cloudDirty=false,cloudSyncBusy=false,cloudSyncTimer=null,cloudPollTimer=null;
+function readCloudMeta(){try{return JSON.parse(localStorage.getItem(CLOUD_META_KEY)||"null")}catch{return null}}
+function writeCloudMeta(updatedAt){localStorage.setItem(CLOUD_META_KEY,JSON.stringify({userId:authUser.id,updatedAt}));cloudDirty=false}
+function scheduleCloudPush(){
+ if(cloudSyncTimer)clearTimeout(cloudSyncTimer);
+ cloudSyncTimer=setTimeout(()=>pushCloudChanges(),1200);
+}
+async function pushCloudChanges(){
+ if(!authUser||!supabaseClient||cloudSyncBusy)return;
+ const meta=readCloudMeta();
+ if(!meta||meta.userId!==authUser.id||!meta.updatedAt)return;
+ cloudSyncBusy=true;
+ const snapshot=JSON.stringify(state);
+ try{
+  const {data:current,error:readError}=await supabaseClient.from("user_data").select("updated_at").eq("user_id",authUser.id).maybeSingle();
+  if(readError)throw readError;
+  if(!current)throw new Error("La riga cloud non esiste più. Usa Scarica o Carica dati locali per riallineare il dispositivo.");
+  if(current.updated_at!==meta.updatedAt)throw new Error("Conflitto: Supabase contiene modifiche più recenti provenienti da un altro dispositivo. Non ho sovrascritto nulla. Prima scarica i dati aggiornati.");
+  const updatedAt=new Date().toISOString();
+  const {data,error}=await supabaseClient.from("user_data").update({payload:JSON.parse(snapshot),updated_at:updatedAt}).eq("user_id",authUser.id).eq("updated_at",meta.updatedAt).select("updated_at").maybeSingle();
+  if(error)throw error;
+  if(!data)throw new Error("Conflitto durante il salvataggio: un altro dispositivo ha aggiornato i dati. Nessuna modifica cloud è stata sovrascritta.");
+  writeCloudMeta(data.updated_at||updatedAt);
+  cloudMessage("Sincronizzazione completata. Questo dispositivo è aggiornato con Supabase.");
+  if(JSON.stringify(state)!==snapshot){cloudDirty=true;scheduleCloudPush()}
+ }catch(error){
+  cloudDirty=true;
+  cloudMessage("Sincronizzazione sospesa: "+error.message);
+ }finally{cloudSyncBusy=false}
+}
+async function checkCloudForUpdates(){
+ if(!authUser||!supabaseClient||cloudSyncBusy)return;
+ const meta=readCloudMeta();
+ if(!meta||meta.userId!==authUser.id||!meta.updatedAt)return;
+ try{
+  const {data:row,error}=await supabaseClient.from("user_data").select("payload,updated_at").eq("user_id",authUser.id).maybeSingle();
+  if(error)throw error;
+  if(!row){cloudMessage("I dati cloud non sono disponibili. Nessuna modifica locale è stata eliminata.");return}
+  if(row.updated_at===meta.updatedAt)return;
+  if(cloudDirty){cloudMessage("Conflitto: un altro dispositivo ha aggiornato Supabase mentre qui ci sono modifiche locali. Non è stato sovrascritto nulla.");return}
+  const incoming=row.payload;
+  if(!incoming||typeof incoming!=="object"||!Array.isArray(incoming.meds)||!Array.isArray(incoming.logs))throw new Error("I dati cloud non hanno una struttura valida.");
+  const defaults=defaultState();
+  const next={...defaults,...incoming,settings:{...defaults.settings,...(incoming.settings||{}),times:{...defaults.settings.times,...(incoming.settings?.times||{})}}};
+  state=next;
+  localStorage.setItem(STORE,JSON.stringify(state));
+  writeCloudMeta(row.updated_at);
+  render();
+  cloudMessage("Aggiornamento ricevuto da un altro dispositivo.");
+ }catch(error){cloudMessage("Controllo aggiornamenti non riuscito: "+error.message)}
+}
+function startCloudPolling(){
+ if(cloudPollTimer)clearInterval(cloudPollTimer);
+ if(authUser)cloudPollTimer=setInterval(checkCloudForUpdates,30000);
 }
 function initCloudAuth(){
  const signIn=document.getElementById("cloudSignInBtn");
@@ -51,10 +119,15 @@ function initCloudAuth(){
   supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
   supabaseClient.auth.getSession().then(({data,error})=>{
    if(error){cloudMessage("Errore nel controllo dell'account: "+error.message);return}
-   authUser=data.session?.user||null;renderCloudAuth();
+   authUser=data.session?.user||null;renderCloudAuth();startCloudPolling();
+   if(authUser)setTimeout(checkCloudForUpdates,500);
   });
   supabaseClient.auth.onAuthStateChange((_event,session)=>{
-   authUser=session?.user||null;renderCloudAuth();
+   const previousId=authUser?.id||null;
+   authUser=session?.user||null;
+   if(previousId!==authUser?.id){cloudDirty=false;if(cloudPollTimer)clearInterval(cloudPollTimer);startCloudPolling()}
+   renderCloudAuth();
+   if(authUser)setTimeout(checkCloudForUpdates,500);
   });
  }catch(error){cloudMessage("Inizializzazione accesso non riuscita: "+error.message);return}
  if(signIn)signIn.onclick=async()=>{
@@ -94,9 +167,12 @@ function initCloudAuth(){
    if(readError)throw readError;
    if(existing)throw new Error("Esistono già dati su Supabase (ultimo aggiornamento: "+existing.updated_at+"). Per sicurezza non li sovrascrivo.");
    const payload={...state};
-   const {error:insertError}=await supabaseClient.from("user_data").insert({user_id:authUser.id,payload,updated_at:new Date().toISOString()});
+   const uploadedAt=new Date().toISOString();
+   const {error:insertError}=await supabaseClient.from("user_data").insert({user_id:authUser.id,payload,updated_at:uploadedAt});
    if(insertError)throw insertError;
-   cloudMessage("Caricamento completato. I dati iniziali sono stati salvati su Supabase.");
+   writeCloudMeta(uploadedAt);
+   cloudDirty=false;
+   cloudMessage("Caricamento iniziale completato. Da ora questo dispositivo è collegato alla sincronizzazione cloud.");
   }catch(error){cloudMessage("Caricamento non eseguito: "+error.message)}
   finally{uploadBtn.disabled=false}
  };
@@ -121,7 +197,14 @@ function initCloudAuth(){
    const defaults=defaultState();
    const next={...defaults,...incoming,settings:{...defaults.settings,...(incoming.settings||{}),times:{...defaults.settings.times,...(incoming.settings?.times||{})}}};
    const previous=state,previousRaw=localStorage.getItem(STORE);
-   try{state=next;save();cloudMessage("Dati scaricati da Supabase e salvati su questo dispositivo.")}
+   try{
+    state=next;
+    localStorage.setItem(STORE,JSON.stringify(state));
+    writeCloudMeta(row.updated_at);
+    cloudDirty=false;
+    render();
+    cloudMessage("Dati scaricati da Supabase. Questo dispositivo è ora collegato alla sincronizzazione.");
+   }
    catch(saveError){state=previous;if(previousRaw===null)localStorage.removeItem(STORE);else localStorage.setItem(STORE,previousRaw);try{render()}catch{}throw saveError}
   }catch(error){cloudMessage("Download non eseguito: "+error.message)}
   finally{downloadBtn.disabled=false}
