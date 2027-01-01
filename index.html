@@ -73,7 +73,7 @@
       </article>
       <article class="panel">
         <h2>Dati e backup</h2>
-        <p class="muted">Questa anteprima salva i dati nel browser del dispositivo. Non è ancora attiva la sincronizzazione cloud tra PC e Android.</p>
+        <p class="muted">I dati vengono salvati su questo dispositivo. Dopo il primo collegamento a Supabase, le modifiche vengono sincronizzate automaticamente tra i dispositivi.</p>
         <div class="button-row"><button class="secondary" id="exportData">Esporta backup JSON</button><label class="secondary file-label">Importa backup<input type="file" id="importData" accept="application/json"></label></div>
         <button class="danger-outline" id="clearData">Cancella tutti i dati locali</button>
       </article>
@@ -100,7 +100,7 @@
         <p id="cloudStatus" class="notice" role="status" aria-live="polite">Controllo del servizio di accesso…</p>
       </article>
       <article class="panel">
-        <h2>Profilo</h2><p class="muted">Profilo locale dimostrativo. La registrazione con email/password e Google sarà collegata nella fase cloud.</p>
+        <h2>Profilo</h2><p class="muted">Il profilo visualizzato è locale. L'accesso con email e password è gestito nella sezione Account e accesso cloud.</p>
         <label class="field-label">Nome visualizzato<input id="displayName" placeholder="Il tuo nome"></label>
       </article>
     </section>
@@ -134,7 +134,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <footer>My Farma · Anteprima funzionale locale · Non sostituisce le indicazioni del medico o del farmacista</footer>
+  <footer>My Farma · Gestione personale della terapia · Non sostituisce le indicazioni del medico o del farmacista</footer>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
