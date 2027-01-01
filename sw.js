@@ -20,8 +20,6 @@ self.addEventListener("push",e=>{
  try{if(e.data)data={...data,...e.data.json()}}catch{if(e.data)data.body=e.data.text()}
  e.waitUntil(self.registration.showNotification(data.title,{
   body:data.body,
-  icon:"./",
-  badge:"./",
   data:{url:data.url||"https://giopolone.github.io/my-farma/"},
   tag:data.tag||"my-farma-push",
   renotify:false
