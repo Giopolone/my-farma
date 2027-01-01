@@ -79,7 +79,7 @@
       </article>
       <article class="panel" id="cloudAuthPanel">
         <h2>Account e accesso cloud</h2>
-        <p class="muted">Crea un account o accedi per preparare la sincronizzazione tra dispositivi. In questa fase l'accesso non carica né modifica i dati dei farmaci.</p>
+        <p class="muted">Accedi per collegare questo dispositivo. Dopo il primo caricamento o scaricamento, le modifiche vengono sincronizzate automaticamente quando possibile.</p>
         <div id="cloudCredentials">
           <label class="field-label">Email
             <input id="cloudEmail" type="email" autocomplete="username" required placeholder="La tua email">
@@ -96,7 +96,7 @@
           <button class="secondary hidden" type="button" id="cloudSignOutBtn">Esci dall'account</button>
         </div>
         <div class="button-row"><button class="primary hidden" type="button" id="cloudUploadBtn">Carica dati locali su Supabase</button><button class="secondary hidden" type="button" id="cloudDownloadBtn">Scarica dati da Supabase</button></div>
-        <p class="muted">Il caricamento iniziale è consentito solo se non esistono già dati cloud. Lo scaricamento sostituisce i dati locali solo dopo una tua conferma.</p>
+        <p class="muted">Il primo collegamento richiede una scelta manuale. Dopo il collegamento, le modifiche vengono sincronizzate automaticamente; se rileva modifiche concorrenti o offline, My Farma blocca la sovrascrittura e segnala il conflitto.</p>
         <p id="cloudStatus" class="notice" role="status" aria-live="polite">Controllo del servizio di accesso…</p>
       </article>
       <article class="panel">
