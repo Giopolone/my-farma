@@ -171,9 +171,9 @@ function initCloudAuth(){
    if(existing)throw new Error("Esistono già dati su Supabase (ultimo aggiornamento: "+existing.updated_at+"). Per sicurezza non li sovrascrivo.");
    const payload={...state};
    const uploadedAt=new Date().toISOString();
-   const {error:insertError}=await supabaseClient.from("user_data").insert({user_id:authUser.id,payload,updated_at:uploadedAt});
+   const {data:inserted,error:insertError}=await supabaseClient.from("user_data").insert({user_id:authUser.id,payload,updated_at:uploadedAt}).select("updated_at").single();
    if(insertError)throw insertError;
-   writeCloudMeta(uploadedAt);
+   writeCloudMeta(inserted?.updated_at||uploadedAt);
    cloudDirty=false;
    cloudMessage("Caricamento iniziale completato. Da ora questo dispositivo è collegato alla sincronizzazione cloud.");
   }catch(error){cloudMessage("Caricamento non eseguito: "+error.message)}
