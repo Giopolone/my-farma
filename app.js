@@ -34,6 +34,8 @@ function renderCloudAuth(){
  if(!credentials||!signOut)return;
  credentials.classList.toggle("hidden",!!authUser);
  signOut.classList.toggle("hidden",!authUser);
+ const uploadBtn=document.getElementById("cloudUploadBtn");
+ if(uploadBtn)uploadBtn.classList.toggle("hidden",!authUser);
  cloudMessage(authUser
   ?"Accesso effettuato: "+authUser.email+". I dati dei farmaci sono ancora soltanto su questo dispositivo; nessun dato è stato inviato a Supabase."
   :"Nessun account collegato. Puoi accedere o crearne uno. I dati dei farmaci resteranno locali in questa fase.");
@@ -78,6 +80,23 @@ function initCloudAuth(){
   authUser=data.session?.user||null;
   renderCloudAuth();
   if(!data.session)cloudMessage("Account creato. Controlla la casella email e conferma l'indirizzo prima di accedere.");
+ };
+ const uploadBtn=document.getElementById("cloudUploadBtn");
+ if(uploadBtn)uploadBtn.onclick=async()=>{
+  if(!authUser||!supabaseClient)return cloudMessage("Accedi prima di caricare i dati.");
+  if(!state.meds.length)return cloudMessage("Prima importa il backup JSON in questa app; non ci sono farmaci locali da caricare.");
+  uploadBtn.disabled=true;
+  cloudMessage("Controllo che lo spazio cloud sia vuoto…");
+  try{
+   const {data:existing,error:readError}=await supabaseClient.from("user_data").select("user_id,updated_at").eq("user_id",authUser.id).maybeSingle();
+   if(readError)throw readError;
+   if(existing)throw new Error("Esistono già dati su Supabase (ultimo aggiornamento: "+existing.updated_at+"). Per sicurezza non li sovrascrivo.");
+   const payload={...state};
+   const {error:insertError}=await supabaseClient.from("user_data").insert({user_id:authUser.id,payload,updated_at:new Date().toISOString()});
+   if(insertError)throw insertError;
+   cloudMessage("Caricamento completato. I dati iniziali sono stati salvati su Supabase.");
+  }catch(error){cloudMessage("Caricamento non eseguito: "+error.message)}
+  finally{uploadBtn.disabled=false}
  };
  if(signOut)signOut.onclick=async()=>{
   if(!supabaseClient)return;
