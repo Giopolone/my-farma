@@ -35,7 +35,9 @@ function renderCloudAuth(){
  credentials.classList.toggle("hidden",!!authUser);
  signOut.classList.toggle("hidden",!authUser);
  const uploadBtn=document.getElementById("cloudUploadBtn");
+ const downloadBtn=document.getElementById("cloudDownloadBtn");
  if(uploadBtn)uploadBtn.classList.toggle("hidden",!authUser);
+ if(downloadBtn)downloadBtn.classList.toggle("hidden",!authUser);
  cloudMessage(authUser
   ?"Accesso effettuato: "+authUser.email+". I dati dei farmaci sono ancora soltanto su questo dispositivo; nessun dato è stato inviato a Supabase."
   :"Nessun account collegato. Puoi accedere o crearne uno. I dati dei farmaci resteranno locali in questa fase.");
@@ -97,6 +99,32 @@ function initCloudAuth(){
    cloudMessage("Caricamento completato. I dati iniziali sono stati salvati su Supabase.");
   }catch(error){cloudMessage("Caricamento non eseguito: "+error.message)}
   finally{uploadBtn.disabled=false}
+ };
+ const downloadBtn=document.getElementById("cloudDownloadBtn");
+ if(downloadBtn)downloadBtn.onclick=async()=>{
+  if(!authUser||!supabaseClient)return cloudMessage("Accedi prima di scaricare i dati.");
+  downloadBtn.disabled=true;
+  cloudMessage("Controllo la presenza di dati su Supabase…");
+  try{
+   const {data:row,error}=await supabaseClient.from("user_data").select("payload,updated_at").eq("user_id",authUser.id).maybeSingle();
+   if(error)throw error;
+   if(!row){cloudMessage("Non ci sono ancora dati su Supabase. I dati locali non sono stati modificati.");return}
+   const incoming=row.payload;
+   if(!incoming||typeof incoming!=="object"||!Array.isArray(incoming.meds)||!Array.isArray(incoming.logs))throw new Error("I dati presenti nel cloud non hanno una struttura valida.");
+   const ids=new Set();
+   for(const med of incoming.meds){
+    if(!med||typeof med.id!=="string"||!med.id.trim()||typeof med.name!=="string"||!med.name.trim())throw new Error("Il cloud contiene un farmaco con dati non validi.");
+    if(ids.has(med.id))throw new Error("Il cloud contiene ID di farmaci duplicati.");
+    ids.add(med.id);
+   }
+   if(!confirm("Il cloud contiene "+incoming.meds.length+" farmaci e "+incoming.logs.length+" registrazioni (aggiornati il "+new Date(row.updated_at).toLocaleString("it-IT")+").\n\nScaricandoli, sostituirai tutti i dati locali di questo dispositivo.\n\nVuoi procedere?"))return;
+   const defaults=defaultState();
+   const next={...defaults,...incoming,settings:{...defaults.settings,...(incoming.settings||{}),times:{...defaults.settings.times,...(incoming.settings?.times||{})}}};
+   const previous=state,previousRaw=localStorage.getItem(STORE);
+   try{state=next;save();cloudMessage("Dati scaricati da Supabase e salvati su questo dispositivo.")}
+   catch(saveError){state=previous;if(previousRaw===null)localStorage.removeItem(STORE);else localStorage.setItem(STORE,previousRaw);try{render()}catch{}throw saveError}
+  }catch(error){cloudMessage("Download non eseguito: "+error.message)}
+  finally{downloadBtn.disabled=false}
  };
  if(signOut)signOut.onclick=async()=>{
   if(!supabaseClient)return;
