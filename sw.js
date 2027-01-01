@@ -1,4 +1,4 @@
-const CACHE="my-farma-shell-v7";
+const CACHE="my-farma-shell-v8";
 const ASSETS=["./","./index.html","./styles.css","./app.js","./manifest.webmanifest"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{
