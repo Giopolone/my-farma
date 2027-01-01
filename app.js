@@ -82,7 +82,7 @@ async function pushCloudChanges(){
   if(!data)throw new Error("Conflitto durante il salvataggio: un altro dispositivo ha aggiornato i dati. Nessuna modifica cloud è stata sovrascritta.");
   writeCloudMeta(data.updated_at||updatedAt);
   cloudMessage("Sincronizzazione completata. Questo dispositivo è aggiornato con Supabase.");
-  if(JSON.stringify(state)!==snapshot){cloudDirty=true;scheduleCloudPush()}
+  if(JSON.stringify(state)!==snapshot){cloudDirty=true;localStorage.setItem(CLOUD_DIRTY_KEY,"1");scheduleCloudPush()}
  }catch(error){
   cloudDirty=true;
   cloudMessage("Sincronizzazione sospesa: "+error.message);
