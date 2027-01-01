@@ -17,6 +17,8 @@ function loadState(){try{return {...defaultState(),...JSON.parse(localStorage.ge
 function save(){
  localStorage.setItem(STORE,JSON.stringify(state));
  render();
+ localStorage.setItem(CLOUD_DIRTY_KEY,"1");
+ cloudDirty=true;
  if(authUser){
   const meta=readCloudMeta();
   if(meta?.userId===authUser.id&&meta.updatedAt){
@@ -55,9 +57,10 @@ function renderCloudAuth(){
   :"Nessun account collegato. Puoi accedere o crearne uno. I dati dei farmaci resteranno locali in questa fase.");
 }
 const CLOUD_META_KEY="myfarma_cloud_meta_v1";
-let cloudDirty=false,cloudSyncBusy=false,cloudSyncTimer=null,cloudPollTimer=null;
+const CLOUD_DIRTY_KEY="myfarma_cloud_dirty_v1";
+let cloudDirty=localStorage.getItem(CLOUD_DIRTY_KEY)==="1",cloudSyncBusy=false,cloudSyncTimer=null,cloudPollTimer=null;
 function readCloudMeta(){try{return JSON.parse(localStorage.getItem(CLOUD_META_KEY)||"null")}catch{return null}}
-function writeCloudMeta(updatedAt){localStorage.setItem(CLOUD_META_KEY,JSON.stringify({userId:authUser.id,updatedAt}));cloudDirty=false}
+function writeCloudMeta(updatedAt){localStorage.setItem(CLOUD_META_KEY,JSON.stringify({userId:authUser.id,updatedAt}));cloudDirty=false;localStorage.removeItem(CLOUD_DIRTY_KEY)}
 function scheduleCloudPush(){
  if(cloudSyncTimer)clearTimeout(cloudSyncTimer);
  cloudSyncTimer=setTimeout(()=>pushCloudChanges(),1200);
@@ -94,7 +97,7 @@ async function checkCloudForUpdates(){
   if(error)throw error;
   if(!row){cloudMessage("I dati cloud non sono disponibili. Nessuna modifica locale è stata eliminata.");return}
   if(row.updated_at===meta.updatedAt)return;
-  if(cloudDirty){cloudMessage("Conflitto: un altro dispositivo ha aggiornato Supabase mentre qui ci sono modifiche locali. Non è stato sovrascritto nulla.");return}
+  if(cloudDirty||localStorage.getItem(CLOUD_DIRTY_KEY)==="1"){cloudMessage("Conflitto: ci sono modifiche locali non sincronizzate e Supabase è stato aggiornato da un altro dispositivo. Non è stato sovrascritto nulla.");return}
   const incoming=row.payload;
   if(!incoming||typeof incoming!=="object"||!Array.isArray(incoming.meds)||!Array.isArray(incoming.logs))throw new Error("I dati cloud non hanno una struttura valida.");
   const defaults=defaultState();
