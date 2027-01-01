@@ -67,9 +67,13 @@
       <article class="panel">
         <h2>Notifiche</h2>
         <label class="switch-row"><span><strong>Avvisi sul dispositivo</strong><small>Richiedi l'autorizzazione alle notifiche.</small></span><button class="secondary" id="enableNotifications">Abilita notifiche</button></label>
+        <div class="button-row">
+          <button class="primary" type="button" id="enablePushBtn">Attiva notifiche anche a browser chiuso</button>
+          <button class="secondary" type="button" id="testPushBtn" disabled>Invia notifica di prova</button>
+        </div>
         <label class="switch-row"><span><strong>Avviso sonoro</strong><small>Riproduci un suono quando l'app è aperta.</small></span><input type="checkbox" id="soundEnabled" checked></label>
         <label class="switch-row"><span><strong>Avviso scorte</strong><small>Segnala quando restano circa 7 giorni di terapia.</small></span><input type="checkbox" id="stockAlerts" checked></label>
-        <p class="notice">Nota: in questa versione dimostrativa i promemoria funzionano mentre l'app è aperta. Le notifiche affidabili anche a browser chiuso richiedono l'attivazione del servizio push nella versione online.</p>
+        <p class="notice">Le notifiche push possono arrivare anche con il browser chiuso dopo aver attivato questo dispositivo e concesso il permesso. Gli avvisi automatici programmati richiedono ancora la configurazione della pianificazione sul server.</p>
       </article>
       <article class="panel">
         <h2>Dati e backup</h2>
